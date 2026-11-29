@@ -1,6 +1,6 @@
 ﻿# 素材收割球 · 悬浮球 + 收割面板
 # 单击球：抓当前微信/抖音视频链接 → 在旁边弹出小面板（选下载）
-# 拖动：移动位置；右键：菜单；热键：Ctrl+Alt+G / Y / D / M
+# 拖动：移动位置；右键：菜单；热键：Ctrl+Shift+G / Y / D / M
 param()
 $ErrorActionPreference = 'Stop'
 
@@ -37,7 +37,7 @@ public static extern bool SetProcessDPIAware();
 } catch { Log 'dpi FAIL' }
 Log 'asm+dpi ok'
 
-$script:single = New-Object System.Threading.Mutex($false, 'Global\MarsToolBall')
+$script:single = New-Object System.Threading.Mutex($false, 'Global\CaishouqiuBallInstalled')
 if (-not $script:single.WaitOne(0)) { Log 'another instance running, exit'; exit }
 Log '=== ball start ==='
 
@@ -53,14 +53,14 @@ $xaml = @'
         TextOptions.TextHintingMode="Fixed" RenderOptions.ClearTypeHint="Enabled">
   <Window.ContextMenu>
     <ContextMenu Background="#1B1216" Foreground="#DFF8FF" BorderBrush="#2A5C66" BorderThickness="1" Padding="2">
-      <MenuItem x:Name="MenuGrab" Header="抓取当前视频（微信/抖音）  Ctrl+Alt+G" Padding="10,5" FontWeight="SemiBold"/>
+      <MenuItem x:Name="MenuGrab" Header="抓取当前视频（微信/抖音）  Ctrl+Shift+G" Padding="10,5" FontWeight="SemiBold"/>
       <MenuItem x:Name="MenuGrabWx" Header="只抓微信视频号" Padding="10,5"/>
-      <MenuItem x:Name="MenuGrabDy" Header="只抓抖音  Ctrl+Alt+Y" Padding="10,5"/>
-      <MenuItem x:Name="MenuClip" Header="读剪贴板链接  Ctrl+Alt+D" Padding="10,5"/>
+      <MenuItem x:Name="MenuGrabDy" Header="只抓抖音  Ctrl+Shift+Y" Padding="10,5"/>
+      <MenuItem x:Name="MenuClip" Header="读剪贴板链接  Ctrl+Shift+D" Padding="10,5"/>
       <MenuItem x:Name="MenuAutoClip" Header="复制链接后自动解析" Padding="10,5" IsCheckable="True" IsChecked="True"/>
       <Separator Background="#2A5C66"/>
-      <MenuItem x:Name="MenuPanel" Header="展开/收起收割面板  Ctrl+Alt+M" Padding="10,5" FontWeight="SemiBold"/>
-      <MenuItem x:Name="MenuOpen" Header="打开素材文件夹  Ctrl+Alt+P" Padding="10,5"/>
+      <MenuItem x:Name="MenuPanel" Header="展开/收起收割面板  Ctrl+Shift+M" Padding="10,5" FontWeight="SemiBold"/>
+      <MenuItem x:Name="MenuOpen" Header="打开素材文件夹  Ctrl+Shift+P" Padding="10,5"/>
       <MenuItem x:Name="MenuHide" Header="隐藏到托盘" Padding="10,5"/>
       <MenuItem x:Name="MenuQuit" Header="退出" Padding="10,5"/>
     </ContextMenu>
@@ -103,7 +103,7 @@ $xaml = @'
               </StackPanel>
             </Grid>
 
-            <TextBlock x:Name="PStatus" Grid.Row="1" Margin="15,0,15,9" Text="点球抓当前视频，或按 Ctrl+Alt+G" FontFamily="Microsoft YaHei UI"
+            <TextBlock x:Name="PStatus" Grid.Row="1" Margin="15,0,15,9" Text="点球抓当前视频，或按 Ctrl+Shift+G" FontFamily="Microsoft YaHei UI"
                        FontSize="11" Foreground="#7DE3F2" TextWrapping="Wrap"/>
 
             <Border x:Name="PCard" Grid.Row="2" Margin="12,0,12,8" Background="#1F1B1216" BorderBrush="#2E4DD8F0"
@@ -518,7 +518,7 @@ function Render-PanelList {
     if ($items.Count -eq 0) {
         $PListTitle.Text = '最近抓取'
         $empty = New-Object System.Windows.Controls.TextBlock
-        $empty.Text = "还没有抓过链接`n点球或按 Ctrl+Alt+G 抓当前视频"
+        $empty.Text = "还没有抓过链接`n点球或按 Ctrl+Shift+G 抓当前视频"
         $empty.FontFamily = New-Object System.Windows.Media.FontFamily('Microsoft YaHei UI')
         $empty.FontSize = 10.5
         $empty.Foreground = Brush '#5E7A85'
@@ -824,9 +824,11 @@ $script:GrabBlock = {
         $r = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/harvest/grab" -Method Post `
             -ContentType 'application/json; charset=utf-8' `
             -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 100 -ErrorAction Stop
+        if ($r -and $r.ok -eq $false) { return @{ ok = $false; error = [string]$r.error } }
         $o = @{ ok = $true; link = [string]$r.link; hasInfo = $false
-                author = ''; desc = ''; platform = ''; cover = '' }
+                author = ''; desc = ''; platform = ''; cover = ''; error = '' }
         $i = $r.info
+        if ($i -and $i.ok -eq $false -and $i.error) { $o.error = [string]$i.error }
         if ($i -and $i.ok) {
             $o.hasInfo = $true
             $o.author = [string]$i.author
@@ -988,8 +990,9 @@ function Complete-Action([string]$name, $result) {
                 Show-Toast ('已抓到：' + $result.author) '#6EE7B7'
             } else {
                 Render-PanelCard $null
-                Set-PanelStatus '抓到链接，但没解析出标题（可能是私密或已删除）' '#FFB45C'
-                Show-Toast '抓到链接但解析失败' '#FFB45C'
+                $why = if ($result.error) { [string]$result.error } else { '抓到链接，但没解析出标题（可能是私密或已删除）' }
+                Set-PanelStatus $why '#FFB45C'
+                Show-Toast $why '#FFB45C'
             }
             Show-Panel
             Refresh-Clips
@@ -1270,11 +1273,11 @@ public static extern bool UnregisterHotKey(System.IntPtr h, int id);
             return [IntPtr]::Zero
         }
         $script:HotSrc.AddHook($script:HotHook)
-        $h1 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45101, 3, 0x47)   # Ctrl+Alt+G
-        $h2 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45102, 3, 0x59)   # Ctrl+Alt+Y
-        $h3 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45103, 3, 0x44)   # Ctrl+Alt+D
-        $h4 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45104, 3, 0x50)   # Ctrl+Alt+P
-        $h5 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45105, 3, 0x4D)   # Ctrl+Alt+M
+        $h1 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45101, 6, 0x47)   # Ctrl+Shift+G
+        $h2 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45102, 6, 0x59)   # Ctrl+Shift+Y
+        $h3 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45103, 6, 0x44)   # Ctrl+Shift+D
+        $h4 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45104, 6, 0x50)   # Ctrl+Shift+P
+        $h5 = [WB.Hot]::RegisterHotKey($script:HotSrc.Handle, 45105, 6, 0x4D)   # Ctrl+Shift+M
         Log "hotkeys: G=$h1 Y=$h2 D=$h3 P=$h4 M=$h5"
     } catch { Log ('hotkey FAIL: ' + $_.Exception.Message) }
 }

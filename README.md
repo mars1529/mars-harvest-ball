@@ -2,11 +2,11 @@
 
 **微信视频号 / 抖音视频下载工具**（Windows 桌面端，常驻悬浮球）
 
-一个 Windows 桌面小工具：屏幕上常驻一个悬浮球，点一下就把当前正在看的**微信视频号 / 抖音**视频链接抓下来，解析出标题、作者、封面，确认后下载到本机素材库。适合把刷到的视频快速存进本地素材库。
+一个 Windows 桌面小工具：屏幕上常驻一个悬浮球，点一下就把当前正在看的**微信视频号 / 抖音**视频链接抓下来，解析出标题、作者、封面，确认后下载到本机素材库。
 
 关键词：微信视频号下载 · 视频号视频下载器 · 抖音视频下载 · 视频号素材保存 · wechat channels video downloader
 
-> **请先阅读 [免责声明 DISCLAIMER.md](DISCLAIMER.md)** 再使用。本工具仅供个人学习研究，涉及第三方平台登录态，请务必了解其中的合规边界。
+> **请先阅读 [免责声明 DISCLAIMER.md](DISCLAIMER.md)** 再使用。本工具仅供个人学习研究，涉及第三方平台内容，请务必了解其中的合规边界。
 
 ---
 
@@ -84,13 +84,15 @@
 - **热键**：
   | 热键 | 功能 |
   |---|---|
-  | `Ctrl+Alt+G` | 抓取当前视频（自动判断平台）|
-  | `Ctrl+Alt+Y` | 只抓抖音 |
-  | `Ctrl+Alt+D` | 读剪贴板里的链接 |
-  | `Ctrl+Alt+M` | 展开 / 收起面板 |
-  | `Ctrl+Alt+P` | 打开素材文件夹 |
+  | `Ctrl+Shift+G` | 抓取当前视频（自动判断平台）|
+  | `Ctrl+Shift+Y` | 只抓抖音 |
+  | `Ctrl+Shift+D` | 读剪贴板里的链接 |
+  | `Ctrl+Shift+M` | 展开 / 收起面板 |
+  | `Ctrl+Shift+P` | 打开素材文件夹 |
 
-**登录态说明**：解析视频号需要你在**本机浏览器**里已登录对应平台（工具会从本机浏览器读取登录态并在本地缓存，缓存在 `data/harvest/`，不会提交、不会上传）。登录过期时删掉缓存文件、重新在浏览器登录即可。
+**不需要任何账号登录**：预览标题、作者、封面直接从分享页读取；下载视频号视频时，工具从本机微信缓存 `msg/video` 里复制你刚看过的那条 mp4，不联网、不上传。可在 `config.json` 的 `wx_root` 指定微信数据目录（留空自动探测）。
+
+首次安装后如果解析失败：先在浏览器打开 `https://yuanbao.tencent.com` 登录一次，再点悬浮球重试；或删除 `data/harvest/yb-cookie.json` 让它重新取 Cookie。
 
 ---
 
@@ -98,7 +100,8 @@
 
 ```
 .
-├── start.bat              # 一键启动
+├── start.bat              # 一键启动（源码版）
+├── launcher.py            # 安装版启动器（装好后双击桌面图标跑的就是它）
 ├── ball.ps1               # 悬浮球 UI（WPF）
 ├── server.py              # 本地后端（仅 127.0.0.1）
 ├── harvest.py             # 抓链接 / 解析 / 下载调度
@@ -108,10 +111,11 @@
 │   ├── sph_dl.mjs         # 视频解析 + 下载（Node.js）
 │   ├── wechat_grab.py     # 微信视频号 UIA 抓链接
 │   └── douyin_grab.py     # 抖音 UIA 抓链接
+├── installer/             # Inno Setup 安装包脚本（可选，想自己打包才用）
 ├── mars.ico / mars_hud.png# 界面资源
 ├── data/                  # 运行时数据（.gitignore 已排除）
 ├── library/               # 下载素材（.gitignore 已排除）
-└── DISCLAIMER.md / LICENSE
+└── DISCLAIMER.md / LICENSE / CHANGELOG.md
 ```
 
 ## 常见问题

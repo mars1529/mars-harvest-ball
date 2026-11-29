@@ -4,7 +4,7 @@
 只做一件事：给悬浮球提供「抓链接 / 解析 / 下载 / 素材库」接口。
 所有接口只监听 127.0.0.1，不对外网开放，不上传任何数据。
 
-与完整版火星工具不同，本精简版不含去字幕、云通道、登录态相关代码。
+与其他完整版不同，本精简版不含去字幕、云通道、登录态相关代码。
 """
 import ctypes
 import hashlib
@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
                     plat = "auto"
                 g = HV.grab(plat)
                 if not g.get("ok") or not g.get("link"):
-                    json_out(self, {"ok": False, "error": g.get("reason") or "没抓到链接"}, 400)
+                    json_out(self, {"ok": False, "error": g.get("reason") or "没抓到链接"},)
                     return
                 info = harvest_parse_link(g["link"])
                 if info.get("ok"):
@@ -272,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
                 d = json.loads(body.decode("utf-8") or "{}")
                 link = str(d.get("link") or "").strip() or HV.clipboard_link()
                 if not link:
-                    json_out(self, {"ok": False, "error": "没给链接，剪贴板里也没有"}, 400)
+                    json_out(self, {"ok": False, "error": "没给链接，剪贴板里也没有"},)
                     return
                 info = harvest_parse_link(link)
                 json_out(self, info if info.get("ok") else
@@ -281,7 +281,7 @@ class Handler(BaseHTTPRequestHandler):
                 d = json.loads(body.decode("utf-8") or "{}")
                 link = str(d.get("link") or "").strip()
                 if not link:
-                    json_out(self, {"ok": False, "error": "链接为空"}, 400)
+                    json_out(self, {"ok": False, "error": "链接为空"},)
                     return
                 json_out(self, harvest_download(link))
             elif p == "/api/harvest/clip/delete":
@@ -325,7 +325,7 @@ def single_instance():
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k32.CreateMutexW.restype = ctypes.c_void_p
         k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
-        h = k32.CreateMutexW(None, 0, "Global\\HarvestBallServer")
+        h = k32.CreateMutexW(None, 0, "Global\\CaishouqiuServerInstalled")
         if not h:
             return True
         if ctypes.get_last_error() == 183:

@@ -1,5 +1,5 @@
 // 视频号 sph 短链 → 明文 mp4
-// 链路：元宝 get_parse_result（登录态）→ 取 token/eid → 视频号 get_feed_info → h264VideoInfo.videoUrl → 下载
+// 预览链路：浏览器直接打开分享页读 DOM（无需登录）；下载由 harvest.py 从微信本地缓存取视频
 // 用法：
 //   node sph_dl.mjs https://weixin.qq.com/sph/xxxx
 //   node sph_dl.mjs 链接1 链接2 链接3
@@ -435,6 +435,37 @@ function cacheDrop(platform, id) {
   try { fs.unlinkSync(path.join(CACHE_ROOT, bad(cacheKey(platform, id)) + '.json')); } catch { }
 }
 
+// 视频号：直接用浏览器打开分享页读 DOM，不需要元宝登录态
+async function wechatPageNoLogin(id) {
+  const tab = await openTab();
+  try {
+    await tab.send('Page.enable');
+    await tab.send('Runtime.enable');
+    await tab.navigate('https://weixin.qq.com/sph/' + id);
+    let d = null;
+    const expr = `(()=>{const a=document.querySelector('.author-name')?.textContent?.trim()||'';
+      const x=document.querySelector('[ml-key="desc"]')?.textContent?.trim()||'';
+      const c=document.querySelector('.video-container img')?.getAttribute('src')||'';
+      return JSON.stringify({author:a,desc:x,coverUrl:c});})()`;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        const ev = await tab.send('Runtime.evaluate', { expression: expr, returnByValue: true });
+        d = JSON.parse((ev && ev.result && ev.result.value) || '{}');
+      } catch (e) { }
+      if (d && (d.author || d.desc)) break;
+    }
+    if (!d || (!d.author && !d.desc)) throw new Error('分享页没有渲染出视频信息（可能已删除或需要微信登录）');
+    return {
+      platform: 'wx', id, shareUrl: 'https://weixin.qq.com/sph/' + id,
+      author: d.author || '视频号', desc: d.desc || '', coverUrl: d.coverUrl || '',
+      videoUrl: '', referer: 'https://channels.weixin.qq.com/', tag: id, duration: 0,
+    };
+  } finally {
+    try { await tab.close(); } catch (e) { }
+  }
+}
+
 // 只解析，不下载：返回统一结构
 async function resolveVideo(raw) {
   const lines = String(raw).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -461,6 +492,15 @@ async function resolveVideo(raw) {
   const cached = cacheLoad('wx', id);
   if (cached) { console.log('  (命中解析缓存)'); return cached; }
   const shareUrl = 'https://weixin.qq.com/sph/' + id;
+  if (infoMode) {
+    try {
+      const d = await wechatPageNoLogin(id);
+      const cover = await saveCover(d.coverUrl, `wx_${id}`, d.referer);
+      return { ...d, coverUrl: cover };
+    } catch (e) {
+      console.log('  (分享页直读失败: ' + e.message + ')');
+    }
+  }
   const d = await yuanbaoParse(shareUrl);
   const pu = new URL(d.playable_url);
   const token = pu.searchParams.get('token') || '';

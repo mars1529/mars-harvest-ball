@@ -63,6 +63,11 @@ GRAB_DY = _first(os.path.join(HARVEST_ROOT, "douyin_grab.py"),
 WORK_DIR = _first(CONFIG.get("work_dir"),
                   os.path.join(HARVEST_ROOT, "工作"),
                   os.path.join(DATA, "harvest"))
+# 全新安装时该目录还不存在；子进程的 cwd 指向它，必须先建好，否则 WinError 267
+try:
+    os.makedirs(WORK_DIR, exist_ok=True)
+except Exception:
+    pass
 CLIP_FILE = os.path.join(WORK_DIR, "link-clip.json")
 # 素材库根（下载成品落这里）：环境变量 > config.json > 程序目录下的 library
 OUT_ROOT = (os.environ.get("MARS_LIB")
@@ -310,9 +315,100 @@ def parse(link, timeout=90):
     return data
 
 
+
+# ---------------------------------------------------------------- 微信本地缓存
+def wx_roots():
+    """找出本机微信视频缓存根目录；可用 config.json 的 wx_root 覆盖。"""
+    roots = []
+    for x in (CONFIG.get("wx_root"), os.environ.get("WX_ROOT")):
+        if x:
+            roots.append(x)
+    home = os.path.expanduser("~")
+    roots += [
+        os.path.join(home, "Documents", "xwechat_files"),
+        os.path.join(home, "Documents", "WeChat Files"),
+    ]
+    for d in ("C", "D", "E", "F", "G"):
+        roots += [
+            os.path.join(d + ":\\", "Documents", "xwechat_files"),
+            os.path.join(d + ":\\", "Backup", "Documents", "xwechat_files"),
+        ]
+    seen, out = set(), []
+    for r in roots:
+        try:
+            r = os.path.abspath(r)
+        except Exception:
+            continue
+        if r.lower() in seen or not os.path.isdir(r):
+            continue
+        seen.add(r.lower())
+        out.append(r)
+    return out
+
+
+def clip_info(link):
+    """从本地链接历史里取作者/描述，用于给复制出来的视频命名。"""
+    try:
+        d = json.load(open(CLIP_FILE, encoding="utf-8"))
+        items = d if isinstance(d, list) else list(d.values())
+        for x in items:
+            if isinstance(x, dict) and x.get("link") == link:
+                return x
+    except Exception:
+        pass
+    return {}
+
+
+def local_wx_video(link, max_age=1800):
+    """从微信本地 msg/video 缓存里取刚看过的视频，不需要任何登录或网络。"""
+    import shutil
+    newest, newest_m = None, 0
+    now = time.time()
+    for root in wx_roots():
+        for dirpath, dirnames, filenames in os.walk(root):
+            if "msg" not in dirpath.lower() or "video" not in dirpath.lower():
+                continue
+            for fn in filenames:
+                if not fn.lower().endswith(".mp4"):
+                    continue
+                fp = os.path.join(dirpath, fn)
+                try:
+                    st = os.stat(fp)
+                except Exception:
+                    continue
+                if st.st_size < 150 * 1024 or now - st.st_mtime > max_age:
+                    continue
+                if st.st_mtime > newest_m:
+                    newest, newest_m = fp, st.st_mtime
+    if not newest:
+        return None
+    info = clip_info(link)
+    m = re.search(r"sph/([A-Za-z0-9_-]+)", link)
+    vid_id = m.group(1) if m else "wx"
+    author = re.sub(r'[\\/:*?"<>|]', "_", str(info.get("author") or "视频号"))[:40]
+    stamp = time.strftime("%m%d_%H%M%S", time.localtime(newest_m))
+    name = "%s_%s_%s.mp4" % (author, vid_id[:8], stamp)
+    os.makedirs(OUT_ROOT, exist_ok=True)
+    dst = os.path.join(OUT_ROOT, name)
+    try:
+        shutil.copy2(newest, dst)
+    except Exception as e:
+        return {"ok": False, "error": "复制微信缓存失败：" + str(e)}
+    return {
+        "ok": True, "file": dst, "author": str(info.get("author") or ""),
+        "desc": str(info.get("desc") or ""), "size": os.path.getsize(dst),
+        "dir": OUT_ROOT, "source": "微信本地缓存",
+    }
+
+
 def download(link, timeout=300):
     if not link:
         return {"ok": False, "error": "链接为空"}
+    if "/sph/" in link or "channels.weixin.qq.com" in link:
+        local = local_wx_video(link)
+        if local and local.get("ok"):
+            return local
+        return {"ok": False, "error": "微信本地缓存里没找到刚看过的视频（请先在微信里播放一次，再点下载）"}
     code, out, err = _run([node_exe(), SPH, "--emit-json", link, "--dir", OUT_ROOT],
                           os.path.dirname(SPH), timeout, "download")
     data = _marker(out, "RESULT")
