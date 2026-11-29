@@ -112,6 +112,7 @@
 │   ├── wechat_grab.py     # 微信视频号 UIA 抓链接
 │   └── douyin_grab.py     # 抖音 UIA 抓链接
 ├── installer/             # Inno Setup 安装包脚本（可选，想自己打包才用）
+├── 安装版说明.txt          # 随安装包分发的注意事项（SmartScreen/客户端要求等）
 ├── mars.ico / mars_hud.png# 界面资源
 ├── data/                  # 运行时数据（.gitignore 已排除）
 ├── library/               # 下载素材（.gitignore 已排除）
