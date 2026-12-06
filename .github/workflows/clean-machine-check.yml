@@ -1,0 +1,89 @@
+name: Clean machine check (no local login state)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Compare old vs fixed on a fresh Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python -m pip install -q comtypes
+          $repo = (Get-Location).Path
+          Write-Host "RUNNER: $env:COMPUTERNAME / $env:USERNAME"
+          Write-Host "WeChat installed: $(Test-Path 'C:\Program Files\Tencent\WeChat')"
+          Write-Host "WORK dir exists before start: $(Test-Path (Join-Path $repo 'data\harvest'))"
+
+          # 取出修复前的源码（99aae1d）放到独立目录
+          $old = Join-Path $repo 'old-src'
+          New-Item -ItemType Directory -Force -Path $old | Out-Null
+          git archive 99aae1d -o old.zip
+          if ($LASTEXITCODE -ne 0) { throw 'git archive failed' }
+          Expand-Archive -Path old.zip -DestinationPath $old -Force
+
+          function Start-Radar($dir, $log) {
+            $p = Start-Process -FilePath python -ArgumentList 'server.py' `
+              -WorkingDirectory $dir -RedirectStandardOutput $log `
+              -RedirectStandardError ($log + '.err') -PassThru -WindowStyle Hidden
+            Start-Sleep -Seconds 4
+            return $p
+          }
+          function Post-Parse {
+            $body = '{"link":"https://weixin.qq.com/sph/cleanmachinecheck0001"}'
+            try {
+              $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/harvest/parse' `
+                -Method Post -Body $body -TimeoutSec 90 -UseBasicParsing
+              return "HTTP $($r.StatusCode) $($r.Content)"
+            } catch {
+              $resp = $_.Exception.Response
+              if ($resp) {
+                $reader = New-Object IO.StreamReader($resp.GetResponseStream())
+                return "HTTP $([int]$resp.StatusCode) $($reader.ReadToEnd())"
+              }
+              return "REQUEST ERROR: $($_.Exception.Message)"
+            }
+          }
+
+          Write-Host "`n=== OLD (commit 99aae1d, before fix) ==="
+          $p1 = Start-Radar $old (Join-Path $repo 'old-server.log')
+          Write-Host (Post-Parse)
+          Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+
+          Write-Host "`n=== NEW (HEAD, after fix) ==="
+          $p2 = Start-Radar $repo (Join-Path $repo 'new-server.log')
+          Write-Host (Post-Parse)
+          Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
+
+          Write-Host "`n=== OLD backend log ==="
+          Get-Content (Join-Path $repo 'old-server.log') -Tail 20 -ErrorAction SilentlyContinue
+          Get-Content (Join-Path $repo 'old-server.log.err') -Tail 20 -ErrorAction SilentlyContinue
+          Write-Host "`n=== NEW backend log ==="
+          Get-Content (Join-Path $repo 'new-server.log') -Tail 20 -ErrorAction SilentlyContinue
+          Get-Content (Join-Path $repo 'new-server.log.err') -Tail 20 -ErrorAction SilentlyContinue
+          Write-Host "`n=== WORK dir after both runs ==="
+          Write-Host "old: $(Test-Path (Join-Path $old 'data\harvest'))  new: $(Test-Path (Join-Path $repo 'data\harvest'))"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-machine-logs
+          path: |
+            *-server.log
+            *-server.log.err
