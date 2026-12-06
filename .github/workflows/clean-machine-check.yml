@@ -48,7 +48,8 @@ jobs:
             return $p
           }
           function Post-Parse {
-            $body = '{"link":"https://weixin.qq.com/sph/cleanmachinecheck0001"}'
+            # 公开视频号链接（辽宁国际传播中心），无登录态即可渲染作者/描述/封面
+            $body = '{"link":"https://weixin.qq.com/sph/AHROl9bF9b"}'
             try {
               $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/harvest/parse' `
                 -Method Post -Body $body -TimeoutSec 90 -UseBasicParsing
@@ -71,7 +72,12 @@ jobs:
 
           Write-Host "`n=== NEW (HEAD, after fix) ==="
           $p2 = Start-Radar $repo (Join-Path $repo 'new-server.log') $false
-          Write-Host (Post-Parse)
+          $newResult = Post-Parse
+          Write-Host $newResult
+          if ($newResult -notmatch '"ok": true' -or $newResult -notmatch '辽宁国际传播中心') {
+            throw 'NEW version failed login-free parse on the clean machine'
+          }
+          Write-Host 'PASS: login-free parse succeeded on a machine with no WeChat / no login state'
           Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
 
           Write-Host "`n=== OLD backend log ==="
