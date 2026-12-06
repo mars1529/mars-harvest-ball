@@ -2,6 +2,18 @@
 
 格式参考 Keep a Changelog，条目按日期倒序。
 
+## 2026-12-06 · v1.0.2 编码修复
+
+- **英文版 Windows 上一启动就崩（云端干净机实测发现）**
+  GitHub Actions 的 `windows-latest`（英文系统，stdout 编码 cp1252）上，
+  `server.py` 启动时打印中文「素材收割球后端 ...」直接抛
+  `UnicodeEncodeError: 'charmap' codec can't encode characters`，后端进程当场死亡，
+  表现为「装上后点球毫无反应」。中文 Windows 控制台是 GBK，所以本机一直测不出来——
+  又是一个典型的「我自己能用、别人用不了」。
+  修复：`server.py` 与 `harvest.py` 在启动时把 stdout/stderr 强制重配置为
+  UTF-8 + `errors="replace"`，任何区域设置下都能正常启动。
+- 安装包已用修复后的源码重新编译（同版本号，内含 12-06 修复）。
+
 ## 2026-11-29 · v1.0.1 修复版
 
 这次改动全部来自「别人全新安装后根本用不了」的排查，核心结论：

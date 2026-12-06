@@ -21,6 +21,14 @@ import sys
 import threading
 import time
 
+# 与 server.py 同理：英文系统控制台编码不支持中文，任何 print 都可能把进程打死
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None:
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
 ENGINE = os.path.join(BASE, "engine")

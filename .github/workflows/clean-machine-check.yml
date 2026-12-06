@@ -36,7 +36,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'git archive failed' }
           Expand-Archive -Path old.zip -DestinationPath $old -Force
 
-          function Start-Radar($dir, $log) {
+          function Start-Radar($dir, $log, $forceUtf8) {
+            # 旧版强制 utf8 只为越过编码 bug、暴露真正的目录 bug；
+            # 新版不设任何覆盖，必须靠自身修复在英文系统上跑起来
+            if ($forceUtf8) { $env:PYTHONIOENCODING = 'utf-8' }
+            else { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue }
             $p = Start-Process -FilePath python -ArgumentList 'server.py' `
               -WorkingDirectory $dir -RedirectStandardOutput $log `
               -RedirectStandardError ($log + '.err') -PassThru -WindowStyle Hidden
@@ -60,13 +64,13 @@ jobs:
           }
 
           Write-Host "`n=== OLD (commit 99aae1d, before fix) ==="
-          $p1 = Start-Radar $old (Join-Path $repo 'old-server.log')
+          $p1 = Start-Radar $old (Join-Path $repo 'old-server.log') $true
           Write-Host (Post-Parse)
           Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue
           Start-Sleep -Seconds 2
 
           Write-Host "`n=== NEW (HEAD, after fix) ==="
-          $p2 = Start-Radar $repo (Join-Path $repo 'new-server.log')
+          $p2 = Start-Radar $repo (Join-Path $repo 'new-server.log') $false
           Write-Host (Post-Parse)
           Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
 

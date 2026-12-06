@@ -19,6 +19,15 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+# 非中文 Windows（cp1252 等）上 print 中文会直接抛 UnicodeEncodeError 把后端打死。
+# 云端干净机实测复现过，这里强制 UTF-8 + 不可编码字符替换，保证任何区域设置都能启动。
+for _stream in (sys.stdout, sys.stderr):
+    if _stream is not None:
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
 os.makedirs(DATA, exist_ok=True)
