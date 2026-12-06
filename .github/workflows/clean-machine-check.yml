@@ -83,6 +83,14 @@ jobs:
           Write-Host "`n=== WORK dir after both runs ==="
           Write-Host "old: $(Test-Path (Join-Path $old 'data\harvest'))  new: $(Test-Path (Join-Path $repo 'data\harvest'))"
 
+          # 直接验证目录 bug：全新目录里 import harvest 后 WORK_DIR 是否自动建好
+          $fresh = Join-Path $repo 'fresh-old'
+          New-Item -ItemType Directory -Force -Path $fresh | Out-Null
+          Expand-Archive -Path old.zip -DestinationPath $fresh -Force
+          Write-Host "`n=== WORK_DIR auto-create on import (fresh dirs) ==="
+          Write-Host "OLD: $(python -c "import os,sys; sys.path.insert(0,r'$fresh'); import harvest; print(os.path.isdir(harvest.WORK_DIR))" 2>&1)"
+          Write-Host "NEW: $(python -c "import os,sys; sys.path.insert(0,r'$repo'); import harvest; print(os.path.isdir(harvest.WORK_DIR))" 2>&1)"
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
